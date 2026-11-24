@@ -13,6 +13,7 @@ const state = {
   organelle: '',
   genetic_code: '',
   sequencing_type: '',
+  read_layout: 'paired', // short reads only: 'paired' (_R1/_R2) | 'single' (single-end or merged)
 
   // Section 2: Quality Control
   run_trimming: '',
@@ -103,6 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setRadio('run_images', state.run_images);
   setRadio('run_novoplasty', state.run_novoplasty);
   setRadio('run_getorganelle', state.run_getorganelle);
+  setRadio('read_layout', state.read_layout);
   setRadio('output_format', 'yaml');
   setFieldValue('f-pacbio-adapters', state.pacbio_adapters);
 
@@ -175,6 +177,7 @@ function bindEvents() {
   const radioGroups = [
     'organelle',
     'sequencing_type',
+    'read_layout',
     'run_trimming',
     'search_ncbi',
     'annotation',
@@ -254,21 +257,26 @@ function setRadio(name, value) {
   if (el) el.checked = true;
 }
 
+// Lock (disable and grey out) one option of a radio group
+function setRadioLocked(name, value, locked) {
+  const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
+  if (!el) return;
+  el.disabled = locked;
+  const pill = el.closest('.yn-pill, .segment');
+  if (pill) pill.classList.toggle('disabled', locked);
+}
+
 // ----------------------------------------------------------------
 // CONDITIONALS
 // ----------------------------------------------------------------
 function updateConditionals() {
-  const { organelle, sequencing_type, run_trimming, seed_format,
-    search_ncbi, run_nhmmer, annotation, run_novoplasty, run_getorganelle } = state;
+  const { organelle, run_trimming, seed_format,
+    search_ncbi, run_nhmmer, annotation } = state;
 
-  const isShort = sequencing_type === 'Short';
-  const isLong  = sequencing_type === 'Long';
   const trimYes          = run_trimming    === 'Yes';
   const ncbiYes          = search_ncbi     === 'Yes';
   const nhmmerYes        = run_nhmmer      === 'Yes';
   const annotationYes    = annotation      === 'Yes';
-  const novoYes          = run_novoplasty  === 'Yes';
-  const getOrganelleYes  = run_getorganelle === 'Yes';
 
   // --- Chloro forces Short reads ---
   const longRadio = document.querySelector('input[name="sequencing_type"][value="Long"]');
@@ -277,7 +285,7 @@ function updateConditionals() {
     if (longRadio) longRadio.disabled = true;
     if (segLong)   segLong.classList.add('disabled');
     show('note-chloro');
-    if (isLong) {
+    if (state.sequencing_type === 'Long') {
       const shortRadio = document.querySelector('input[name="sequencing_type"][value="Short"]');
       if (shortRadio) { shortRadio.checked = true; state.sequencing_type = 'Short'; }
     }
@@ -288,7 +296,26 @@ function updateConditionals() {
   }
 
   const effectivelyShort = state.sequencing_type === 'Short';
+  const isLong           = state.sequencing_type === 'Long';
   const isMitoLong       = isLong && organelle === 'mito';
+
+  // --- Read layout (short reads only) ---
+  // Single-end or merged reads are only assembled by GetOrganelle (-u): NOVOPlasty needs paired reads.
+  const isSingle = effectivelyShort && state.read_layout === 'single';
+  const $readLayout = $('group-read-layout');
+  if ($readLayout) $readLayout.classList.toggle('hidden', !effectivelyShort);
+  if (isSingle) {
+    state.run_novoplasty   = 'No';
+    state.run_getorganelle = 'Yes';
+    setRadio('run_novoplasty',   'No');
+    setRadio('run_getorganelle', 'Yes');
+  }
+  setRadioLocked('run_novoplasty',   'Yes', isSingle);
+  setRadioLocked('run_getorganelle', 'No',  isSingle);
+  ['note-single', 'note-novo-single'].forEach((id) => (isSingle ? show(id) : hide(id)));
+
+  const novoYes         = state.run_novoplasty   === 'Yes';
+  const getOrganelleYes = state.run_getorganelle === 'Yes';
 
   // --- Section reveal ---
   const projectComplete = organelle && state.sequencing_type;
@@ -394,12 +421,37 @@ function updateFormatUI() {
 // YAML GENERATION
 // ----------------------------------------------------------------
 
-// The NCBI seed search only feeds NOVOPlasty, which only runs on short reads.
+// These helpers take the form state or an imported CSV row, whose values may be lowercase.
+const isShortReads = (s) => String(s.sequencing_type || '').toLowerCase() === 'short';
+
+// read_layout only applies to short reads; blank means "paired" in OrganPipe 1.3.0.
+function readLayoutValue(s) {
+  return isShortReads(s) ? (String(s.read_layout || '').trim().toLowerCase() || 'paired') : '';
+}
+
+const isSingleLayout = (s) => readLayoutValue(s) === 'single';
+
+// NOVOPlasty only runs on paired short reads.
+function runNovoplastyValue(s) {
+  return isShortReads(s) && !isSingleLayout(s) ? (s.run_novoplasty || 'Yes') : 'No';
+}
+
+// GetOrganelle only runs on short reads, and it is the only assembler for single-end or merged reads.
+function runGetorganelleValue(s) {
+  if (!isShortReads(s)) return 'No';
+  return isSingleLayout(s) ? 'Yes' : (s.run_getorganelle || 'No');
+}
+
+// The NCBI seed search only feeds NOVOPlasty.
 // When NOVOPlasty does not run, write an explicit "No".
 function searchNcbiValue(s) {
-  const isShort = String(s.sequencing_type || '').toLowerCase() === 'short';
-  const novoYes = String(s.run_novoplasty || 'Yes').toLowerCase() === 'yes';
-  return isShort && novoYes ? s.search_ncbi : 'No';
+  return String(runNovoplastyValue(s)).toLowerCase() === 'yes' ? s.search_ncbi : 'No';
+}
+
+// YAML double-quoted scalar: escape backslashes and double quotes, so a value such as
+// --bowtie2-options="--very-sensitive-local -t" stays valid YAML.
+function yamlQuote(val) {
+  return `"${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
 function generateYAML() {
@@ -407,15 +459,12 @@ function generateYAML() {
   const isShort       = s.sequencing_type === 'Short';
   const isLong        = s.sequencing_type === 'Long';
   const isMitoLong    = isLong && s.organelle === 'mito';
-  const supportsAnnotation = isShort || isMitoLong;
   const annYes        = (s.annotation || 'Yes') === 'Yes';
-  const novoYes       = (s.run_novoplasty || 'Yes') === 'Yes';
-  const goYes         = s.run_getorganelle === 'Yes';
 
   // Blank values are written as `key:` (null in YAML), which OrganPipe 1.3.0 reads as blank.
   const isBlank = (val) => val === undefined || val === null || String(val).trim() === '';
   const line  = (key, val) => isBlank(val) ? `${key}:\n` : `${key}: ${val}\n`;
-  const qline = (key, val) => isBlank(val) ? `${key}:\n` : `${key}: "${val}"\n`;
+  const qline = (key, val) => isBlank(val) ? `${key}:\n` : `${key}: ${yamlQuote(val)}\n`;
   // Emit a compact 3-line section header with no blank lines between the ### rows
   const sectionHeader = (border, title) => `\n${border}\n${title}\n${border}\n`;
 
@@ -429,6 +478,7 @@ function generateYAML() {
   // Used by MitoHiFi (long reads) and the MITOS2 annotation (mito), so it is always written
   y += line( 'genetic_code',    s.genetic_code);
   y += qline('sequencing_type', s.sequencing_type);
+  y += qline('read_layout',     readLayoutValue(s));
 
   // nhmmer: show when short+annYes OR long mito
   const showNhmmerYaml = (isShort && annYes) || isMitoLong;
@@ -449,7 +499,7 @@ function generateYAML() {
 
   // --- NOVOPlasty ---
   y += sectionHeader('################################', '####### NOVOPlasty INFO ########');
-  y += qline('run_novoplasty', isShort ? (s.run_novoplasty || 'Yes') : 'No');
+  y += qline('run_novoplasty', runNovoplastyValue(s));
   y += qline('genome_range',   s.genome_range);
   y += qline('reference',      s.reference);
   y += qline('seed_format',    s.seed_format);
@@ -466,7 +516,7 @@ function generateYAML() {
 
   // --- GetOrganelle ---
   y += sectionHeader('################################', '###### GetOrganelle INFO #######');
-  y += qline('run_getorganelle', isShort ? (s.run_getorganelle || 'No') : 'No');
+  y += qline('run_getorganelle', runGetorganelleValue(s));
   y += qline('database',         s.database);
   y += line( 'n_rounds',         s.n_rounds);
   y += line( 'target_size',      s.target_size);
@@ -553,6 +603,7 @@ const CSV_COLUMNS = [
   ['organelle',        (s) => s.organelle],
   ['genetic_code',     (s) => s.genetic_code],
   ['sequencing_type',  (s) => s.sequencing_type],
+  ['read_layout',      readLayoutValue],
   ['run_trimming',     (s) => s.run_trimming],
   ['annotation',       (s) => s.annotation || 'Yes'],
   ['run_nhmmer',       (s) => s.run_nhmmer || 'No'],
@@ -561,7 +612,7 @@ const CSV_COLUMNS = [
   ['minlength',        (s) => s.minlength],
   ['minquality',       (s) => s.minquality],
   ['pacbio_adapters',  (s) => s.pacbio_adapters],
-  ['run_novoplasty',   (s) => s.run_novoplasty || 'Yes'],
+  ['run_novoplasty',   runNovoplastyValue],
   ['genome_range',     (s) => s.genome_range],
   ['reference',        (s) => s.reference],
   ['seed_format',      (s) => s.seed_format],
@@ -575,7 +626,7 @@ const CSV_COLUMNS = [
   ['max_memory',       (s) => s.max_memory],
   ['reads_length',     (s) => s.reads_length],
   ['insert_size',      (s) => s.insert_size],
-  ['run_getorganelle', (s) => s.run_getorganelle || 'No'],
+  ['run_getorganelle', runGetorganelleValue],
   ['database',         (s) => s.database],
   ['n_rounds',         (s) => s.n_rounds],
   ['target_size',      (s) => s.target_size],
@@ -585,9 +636,10 @@ const CSV_COLUMNS = [
   ['n_references',     (s) => s.n_references],
 ];
 
+// RFC 4180: quote values with commas, quotes or line breaks, and double the inner quotes.
 function csvVal(v) {
   const str = String(v ?? '');
-  return str.includes(',') ? `"${str}"` : str;
+  return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
 function stateToCSVRow(s) {
@@ -689,7 +741,16 @@ function parseCsvLine(line) {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (ch === '"') {
-      inQuotes = !inQuotes;
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';        // "" inside a quoted value is a literal quote
+        i++;
+      } else if (inQuotes) {
+        inQuotes = false;
+      } else if (current === '') {
+        inQuotes = true;       // a quote only opens a quoted value at its start
+      } else {
+        current += ch;         // e.g. --bowtie2-options="..." in an unquoted value
+      }
     } else if (ch === ',' && !inQuotes) {
       result.push(current);
       current = '';
@@ -837,6 +898,7 @@ function resetForm() {
   state.run_images       = 'No';
   state.run_novoplasty   = 'Yes';
   state.run_getorganelle = 'No';
+  state.read_layout      = 'paired';
   state.format           = 'yaml';
   state.csvRows          = [];
   state.importedRows     = [];
@@ -854,6 +916,7 @@ function resetForm() {
   setRadio('run_images',       'No');
   setRadio('run_novoplasty',   'Yes');
   setRadio('run_getorganelle', 'No');
+  setRadio('read_layout',      'paired');
   setRadio('output_format',    'yaml');
 
   updateCSVCounter();

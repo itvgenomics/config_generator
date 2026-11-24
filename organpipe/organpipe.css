@@ -490,6 +490,12 @@
   box-shadow: var(--shadow-sm);
 }
 
+.yn-pill.disabled span {
+  opacity: 0.38;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 /* ----------------------------------------------------------------
    SUBSECTION DIVIDER
    ---------------------------------------------------------------- */
