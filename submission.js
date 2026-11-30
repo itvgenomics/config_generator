@@ -562,9 +562,11 @@ function buildOrganPipeCommand() {
 
   const dryRun    = execChecked('exec-dry-run') === 'yes';
   const batchMode = execChecked('exec-batch')  === 'yes';
-  const nbatch    = execVal('exec-nbatch')    || '5';
+  const nbatch    = execVal('exec-nbatch')    || '3';
   const sifdir    = execVal('exec-sifdir');
   const nhmmerDb  = execVal('exec-nhmmer-db');
+  const mitosDb   = execVal('exec-mitos-db');
+  const mem       = execVal('exec-mem');      // local mode only
   const rerun     = execVal('exec-rerun');
   const slurmJobs = execVal('exec-slurm-jobs') || '8';
   const partition = execVal('exec-partition');
@@ -575,6 +577,7 @@ function buildOrganPipeCommand() {
   flags.push(['-d', workdir]);
   if (runMode === 'local') {
     flags.push(['-t', threads]);
+    if (mem) flags.push(['-mem', mem]);   // not allowed with -slurm
   }
   flags.push(['-c', config]);
 
@@ -586,6 +589,7 @@ function buildOrganPipeCommand() {
 
   if (sifdir)    flags.push(['-sifdir', sifdir]);
   if (nhmmerDb)  flags.push(['-nhmmer_db', nhmmerDb]);
+  if (mitosDb)   flags.push(['-mitos_db', mitosDb]);
   if (batchMode) {
     flags.push(['-batch', null]);
     const nb = parseInt(nbatch);

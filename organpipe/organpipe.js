@@ -24,6 +24,13 @@ const state = {
 
   // Section 3: Pipeline Steps
   annotation: 'Yes',
+  // Chloroplast annotation tools (used when organelle is 'chloro' and annotation is 'Yes')
+  run_plasnotator: 'Yes',
+  run_cpgavas2: 'Yes',
+  run_chloe: 'Yes',
+  plasnotator_ref_choice: 'plasnotator', // 'plasnotator' | 'refseq_land_plants' | 'custom'
+  plasnotator_ref_dir: '',               // directory of GenBank files, when the choice is 'custom'
+  plasnotator_references: 'plasnotator', // value written to the config, derived from the two above
   run_nhmmer: 'No',
   run_images: 'No',
 
@@ -100,6 +107,9 @@ document.addEventListener('DOMContentLoaded', () => {
   bindEvents();
   // Set default radio states from state object
   setRadio('annotation', state.annotation);
+  setRadio('run_plasnotator', state.run_plasnotator);
+  setRadio('run_cpgavas2', state.run_cpgavas2);
+  setRadio('run_chloe', state.run_chloe);
   setRadio('run_nhmmer', state.run_nhmmer);
   setRadio('run_images', state.run_images);
   setRadio('run_novoplasty', state.run_novoplasty);
@@ -126,6 +136,7 @@ function bindEvents() {
     ['f-minlength',       'minlength'],
     ['f-minquality',      'minquality'],
     ['f-pacbio-adapters', 'pacbio_adapters'],
+    ['f-plasnotator-refs-dir', 'plasnotator_ref_dir'],
     ['f-reference',       'reference'],
     ['f-seed-file',       'seed_file'],
     ['f-search-genes',    'search_genes'],
@@ -161,6 +172,7 @@ function bindEvents() {
     ['f-seed-format', 'seed_format'],
     ['f-feature',     'feature'],
     ['f-database',    'database'],
+    ['f-plasnotator-refs', 'plasnotator_ref_choice'],
   ];
 
   selectFields.forEach(([id, key]) => {
@@ -181,6 +193,9 @@ function bindEvents() {
     'run_trimming',
     'search_ncbi',
     'annotation',
+    'run_plasnotator',
+    'run_cpgavas2',
+    'run_chloe',
     'run_nhmmer',
     'run_images',
     'run_novoplasty',
@@ -384,6 +399,24 @@ function updateConditionals() {
   if ($nhmmerGroup) $nhmmerGroup.classList.toggle('hidden', !showNhmmer);
   if ($imagesGroup) $imagesGroup.classList.toggle('hidden', !showImages);
 
+  // --- Chloroplast annotation tools (chloroplasts are always short reads) ---
+  const $chloroTools = $('group-chloro-annotators');
+  if ($chloroTools) $chloroTools.classList.toggle('hidden', !(effectivelyShort && organelle === 'chloro' && annotationYes));
+  // At least one tool must run: the last one set to Yes cannot be turned off
+  const toolsOn = CHLORO_ANNOTATOR_FIELDS.filter((field) => state[field] === 'Yes');
+  CHLORO_ANNOTATOR_FIELDS.forEach((field) =>
+    setRadioLocked(field, 'No', toolsOn.length === 1 && toolsOn[0] === field));
+
+  // Plasnotator references: a set that comes with Plasnotator, or a directory of GenBank files
+  const refChoice = state.plasnotator_ref_choice || 'plasnotator';
+  state.plasnotator_references = refChoice === 'custom' ? state.plasnotator_ref_dir : refChoice;
+  const plasnotatorYes = state.run_plasnotator === 'Yes';
+  const $plasRefs   = $('group-plasnotator-refs');
+  const $plasRefDir = $('group-plasnotator-refs-dir');
+  if ($plasRefs)   $plasRefs.classList.toggle('hidden', !plasnotatorYes);
+  if ($plasRefDir) $plasRefDir.classList.toggle('hidden', !(plasnotatorYes && refChoice === 'custom'));
+  (plasnotatorYes && refChoice === 'refseq_land_plants') ? show('note-refseq-land-plants') : hide('note-refseq-land-plants');
+
   // --- Update step number badges ---
   const $stepsNum = $('steps-step-number');
   if ($stepsNum) $stepsNum.textContent = '3';
@@ -448,6 +481,25 @@ function searchNcbiValue(s) {
   return String(runNovoplastyValue(s)).toLowerCase() === 'yes' ? s.search_ncbi : 'No';
 }
 
+// Chloroplast annotation tools, in the order OrganPipe picks the one whose annotation the plots and HMMER
+// use, with the value OrganPipe gives them when blank.
+const CHLORO_ANNOTATOR_DEFAULTS = { run_plasnotator: 'No', run_cpgavas2: 'Yes', run_chloe: 'Yes' };
+const CHLORO_ANNOTATOR_FIELDS = Object.keys(CHLORO_ANNOTATOR_DEFAULTS);
+
+// As in OrganPipe: the tools are only used when chloroplasts are annotated, and are left blank otherwise.
+const annotatesChloroplasts = (s) =>
+  String(s.organelle || '').toLowerCase() === 'chloro' && String(s.annotation || 'Yes').toLowerCase() === 'yes';
+
+function chloroAnnotatorValue(s, field) {
+  return annotatesChloroplasts(s) ? (s[field] || CHLORO_ANNOTATOR_DEFAULTS[field]) : '';
+}
+
+// Written only when Plasnotator runs; blank means "plasnotator" in OrganPipe.
+function plasnotatorReferencesValue(s) {
+  const runs = String(chloroAnnotatorValue(s, 'run_plasnotator')).toLowerCase() === 'yes';
+  return runs ? (s.plasnotator_references || 'plasnotator') : '';
+}
+
 // YAML double-quoted scalar: escape backslashes and double quotes, so a value such as
 // --bowtie2-options="--very-sensitive-local -t" stays valid YAML.
 function yamlQuote(val) {
@@ -461,7 +513,7 @@ function generateYAML() {
   const isMitoLong    = isLong && s.organelle === 'mito';
   const annYes        = (s.annotation || 'Yes') === 'Yes';
 
-  // Blank values are written as `key:` (null in YAML), which OrganPipe 1.3.0 reads as blank.
+  // Blank values are written as `key:` (null in YAML), which OrganPipe 2.0.0 reads as blank.
   const isBlank = (val) => val === undefined || val === null || String(val).trim() === '';
   const line  = (key, val) => isBlank(val) ? `${key}:\n` : `${key}: ${val}\n`;
   const qline = (key, val) => isBlank(val) ? `${key}:\n` : `${key}: ${yamlQuote(val)}\n`;
@@ -487,7 +539,11 @@ function generateYAML() {
   y += sectionHeader('##################################', '######## OrganPipe Steps #########');
   y += qline('run_trimming',  s.run_trimming);
   y += qline('annotation',    isShort ? (s.annotation || 'Yes') : 'No');
-  y += qline('run_nhmmer',    showNhmmerYaml ? (s.run_nhmmer || 'No') : 'No');
+  y += qline('run_plasnotator',        chloroAnnotatorValue(s, 'run_plasnotator'));
+  y += qline('run_cpgavas2',           chloroAnnotatorValue(s, 'run_cpgavas2'));
+  y += qline('run_chloe',              chloroAnnotatorValue(s, 'run_chloe'));
+  y += qline('plasnotator_references', plasnotatorReferencesValue(s));
+  y += qline('run_nhmmer',   showNhmmerYaml ? (s.run_nhmmer || 'No') : 'No');
   y += qline('run_images',    isShort && annYes ? (s.run_images || 'No') : 'No');
 
   // --- Quality Control ---
@@ -606,7 +662,11 @@ const CSV_COLUMNS = [
   ['read_layout',      readLayoutValue],
   ['run_trimming',     (s) => s.run_trimming],
   ['annotation',       (s) => s.annotation || 'Yes'],
-  ['run_nhmmer',       (s) => s.run_nhmmer || 'No'],
+  ['run_plasnotator',  (s) => chloroAnnotatorValue(s, 'run_plasnotator')],
+  ['run_cpgavas2',     (s) => chloroAnnotatorValue(s, 'run_cpgavas2')],
+  ['run_chloe',        (s) => chloroAnnotatorValue(s, 'run_chloe')],
+  ['plasnotator_references', plasnotatorReferencesValue],
+  ['run_nhmmer',      (s) => s.run_nhmmer || 'No'],
   ['run_images',       (s) => s.run_images || 'No'],
   ['adapters',         (s) => s.adapters],
   ['minlength',        (s) => s.minlength],
@@ -894,6 +954,11 @@ function resetForm() {
   Object.keys(state).forEach((k) => { state[k] = ''; });
   state.pacbio_adapters  = '-b ATCTCTCTCAACAACAACAACGGAGGAGGAGGAAAAGAGAGAGAT -b ATCTCTCTCTTTTCCTCCTCCTCCGTTGTTGTTGTTGAGAGAGAT';
   state.annotation       = 'Yes';
+  state.run_plasnotator  = 'Yes';
+  state.run_cpgavas2     = 'Yes';
+  state.run_chloe        = 'Yes';
+  state.plasnotator_ref_choice = 'plasnotator';
+  state.plasnotator_references = 'plasnotator';
   state.run_nhmmer       = 'No';
   state.run_images       = 'No';
   state.run_novoplasty   = 'Yes';
@@ -912,6 +977,9 @@ function resetForm() {
 
   document.querySelectorAll('input[type="radio"]').forEach((r) => { r.checked = false; });
   setRadio('annotation',       'Yes');
+  setRadio('run_plasnotator',  'Yes');
+  setRadio('run_cpgavas2',     'Yes');
+  setRadio('run_chloe',        'Yes');
   setRadio('run_nhmmer',       'No');
   setRadio('run_images',       'No');
   setRadio('run_novoplasty',   'Yes');

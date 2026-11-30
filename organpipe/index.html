@@ -73,8 +73,14 @@
         </div>
       </div>
       <div class="op-header-text">
-        <h1>OrganPipe Configuration</h1>
+        <h1>OrganPipe Configuration <span class="op-version-badge">v2.0.0</span></h1>
         <p>Generate a <code>config.yaml</code> or <code>config.csv</code> file for OrganPipe pipeline</p>
+        <p class="op-version-note">
+          This generator always targets the latest OrganPipe version, from the
+          <a href="https://github.com/itvgenomics/organpipe/tree/dev" target="_blank" rel="noopener"><code>dev</code> branch</a>
+          or the <a href="https://github.com/itvgenomics/organpipe/releases" target="_blank" rel="noopener">latest release</a>:
+          currently <strong>OrganPipe 2.0.0</strong>.
+        </p>
       </div>
       <div class="op-header-actions">
         <button id="btn-reset" class="op-btn op-btn-ghost" title="Reset all fields">
@@ -220,9 +226,13 @@
                   <tr><td><code>sequencing_type</code></td><td><code>Short</code> (Illumina) or <code>Long</code> (PacBio/ONT)</td></tr>
                   <tr><td><code>read_layout</code></td><td>Short reads only: <code>paired</code> (<code>_R1</code>/<code>_R2</code> files) or <code>single</code> (one file of single-end or merged reads, GetOrganelle only). Blank means <code>paired</code></td></tr>
                   <tr><td><code>run_trimming</code></td><td>Trim reads with fastp (short) or cutadapt (long) (Yes/No)</td></tr>
-                  <tr><td><code>annotation</code></td><td>Annotate the assemblies (Yes/No)</td></tr>
+                  <tr><td><code>annotation</code></td><td>Annotate the assemblies (Yes/No). Ignored for long reads</td></tr>
+                  <tr><td><code>run_plasnotator</code></td><td>Chloroplasts: annotate with Plasnotator (Yes/No). Blank means <code>No</code></td></tr>
+                  <tr><td><code>run_cpgavas2</code></td><td>Chloroplasts: annotate with CPGAVAS2 (Yes/No). Blank means <code>Yes</code></td></tr>
+                  <tr><td><code>run_chloe</code></td><td>Chloroplasts: annotate with Chloë (Yes/No). Blank means <code>Yes</code>. At least one of the three tools must be <code>Yes</code></td></tr>
+                  <tr><td><code>plasnotator_references</code></td><td>Plasnotator reference plastomes: <code>plasnotator</code> (blank, recommended), <code>refseq_land_plants</code>, or a directory of GenBank files inside the working directory</td></tr>
                   <tr><td><code>run_nhmmer</code></td><td>Search ncRNA and intergenic regions with nhmmer (Yes/No)</td></tr>
-                  <tr><td><code>run_images</code></td><td>Generate OGDRAW maps, recruitment and depth plots (Yes/No)</td></tr>
+                  <tr><td><code>run_images</code></td><td>Generate OGDRAW maps, recruitment and depth plots (Yes/No). Short reads only</td></tr>
                   <tr><td><code>adapters</code></td><td>FASTA file with adapter sequences for fastp (blank to auto-detect)</td></tr>
                   <tr><td><code>minlength</code></td><td>Minimum read length kept after trimming</td></tr>
                   <tr><td><code>minquality</code></td><td>Quality threshold of the fastp sliding window</td></tr>
@@ -536,8 +546,9 @@
                 </label>
                 <p class="field-hint">
                   Run the annotation pipeline for the assembled organelle genome. Uses
-                  <strong>MITOS</strong> for mitochondria and <strong>CPGAVAS2 and Chloe</strong> for chloroplast.
-                  For long-read mitochondrial data, annotation is handled automatically by MitoHifi.
+                  <strong>MITOS2</strong> for mitochondria, and <strong>Plasnotator</strong>,
+                  <strong>CPGAVAS2</strong> and <strong>Chloë</strong> for chloroplasts (choose the tools below).
+                  Long reads are annotated by MitoHiFi itself, so this field is ignored for them.
                 </p>
                 <div class="yn-control" role="radiogroup" aria-label="Run annotation">
                   <label class="yn-pill"><input type="radio" name="annotation" value="Yes"
@@ -546,6 +557,91 @@
                 </div>
               </div>
             </div>
+
+            <!-- Chloroplast annotation tools — chloro + annotation=Yes only -->
+            <div id="group-chloro-annotators" class="conditional-group hidden">
+              <div class="subsection-divider">
+                <span>Chloroplast Annotation Tools</span>
+                <span class="subsection-note">At least one must be Yes</span>
+              </div>
+              <p class="field-hint">
+                Choose the tools that annotate each chloroplast assembly. The plots and HMMER use the annotation of
+                the first tool that runs, in this order: Plasnotator, CPGAVAS2, Chloë. To skip the annotation, set
+                <em>Run Annotation</em> to No.
+              </p>
+
+              <div class="field-group" id="fg-run-plasnotator">
+                <label class="field-label">Plasnotator</label>
+                <p class="field-hint">
+                  Annotate with <a href="https://github.com/itvgenomics/plasnotator" target="_blank"
+                  rel="noopener">Plasnotator</a>, from the closest plastomes of a reference set (below). Assemblies
+                  shorter than 10 kb or not similar to any reference plastome are left out and listed in
+                  <code>warnings.txt</code>.
+                </p>
+                <div class="yn-control" role="radiogroup" aria-label="Run Plasnotator">
+                  <label class="yn-pill"><input type="radio" name="run_plasnotator" value="Yes" checked><span>Yes</span></label>
+                  <label class="yn-pill"><input type="radio" name="run_plasnotator" value="No"><span>No</span></label>
+                </div>
+              </div>
+
+              <div id="group-plasnotator-refs" class="conditional-group">
+                <div class="field-group" id="fg-plasnotator-refs">
+                  <label class="field-label" for="f-plasnotator-refs">Plasnotator Reference Plastomes</label>
+                  <p class="field-hint">
+                    Reference set that Plasnotator annotates from. <code>plasnotator</code> (99 plastomes, one per
+                    family of land plants, 13 MB) is recommended for most plants. <code>refseq_land_plants</code>
+                    (every land plant plastome in RefSeq) is only for organisms far from the usual land plants.
+                    The sets are downloaded once to <code>resources/plasnotator_references/</code> and shared by
+                    every sample.
+                  </p>
+                  <select class="field-select" id="f-plasnotator-refs">
+                    <option value="plasnotator">plasnotator — 99 plastomes, 13 MB (recommended)</option>
+                    <option value="refseq_land_plants">refseq_land_plants — 14,427 plastomes, 1.9 GB</option>
+                    <option value="custom">Directory of my own GenBank files</option>
+                  </select>
+                  <p class="field-note hidden" id="note-refseq-land-plants">
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true">
+                      <circle cx="6.5" cy="6.5" r="5.5" stroke="currentColor" stroke-width="1.25" />
+                      <path d="M6.5 5v4M6.5 4V3" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" />
+                    </svg>
+                    Very large (1.9 GB plus a 530 MB index) and barely better: 95.7% of the genes found instead of
+                    95.6%, and each assembly takes about 1.7 times as long.
+                  </p>
+                </div>
+
+                <div id="group-plasnotator-refs-dir" class="conditional-group hidden">
+                  <div class="field-group" id="fg-plasnotator-refs-dir">
+                    <label class="field-label" for="f-plasnotator-refs-dir">Reference Directory</label>
+                    <p class="field-hint">
+                      Directory of annotated GenBank files (<code>.gb</code>, <code>.gbk</code>, <code>.gbff</code>
+                      or <code>.genbank</code>, gzipped or not), e.g. plastomes of your group. It must be inside the
+                      working directory (<code>-d</code>), since the containers only see that directory.
+                    </p>
+                    <input class="field-input" type="text" id="f-plasnotator-refs-dir"
+                      placeholder="e.g. references/my_plastomes" autocomplete="off" />
+                  </div>
+                </div>
+              </div><!-- /group-plasnotator-refs -->
+
+              <div class="field-row">
+                <div class="field-group" id="fg-run-cpgavas2">
+                  <label class="field-label">CPGAVAS2</label>
+                  <p class="field-hint">Annotate with CPGAVAS2. Its annotation feeds the plots and HMMER when Plasnotator does not run.</p>
+                  <div class="yn-control" role="radiogroup" aria-label="Run CPGAVAS2">
+                    <label class="yn-pill"><input type="radio" name="run_cpgavas2" value="Yes" checked><span>Yes</span></label>
+                    <label class="yn-pill"><input type="radio" name="run_cpgavas2" value="No"><span>No</span></label>
+                  </div>
+                </div>
+                <div class="field-group" id="fg-run-chloe">
+                  <label class="field-label">Chloë</label>
+                  <p class="field-hint">Annotate with Chloë. Its annotation feeds the plots and HMMER when neither Plasnotator nor CPGAVAS2 runs.</p>
+                  <div class="yn-control" role="radiogroup" aria-label="Run Chloë">
+                    <label class="yn-pill"><input type="radio" name="run_chloe" value="Yes" checked><span>Yes</span></label>
+                    <label class="yn-pill"><input type="radio" name="run_chloe" value="No"><span>No</span></label>
+                  </div>
+                </div>
+              </div>
+            </div><!-- /group-chloro-annotators -->
 
             <!-- nhmmer — Short(annYes) OR Long mito -->
             <div id="group-nhmmer" class="conditional-group hidden">

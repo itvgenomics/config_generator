@@ -633,6 +633,18 @@
                     style="max-width:180px" />
                   <span class="field-hint">Number of CPU threads to use locally</span>
                 </div>
+                <div class="field-group">
+                  <label class="field-label" for="exec-mem">
+                    NOVOPlasty Memory (GB)
+                    <code class="flag-inline">-mem</code>
+                    <span class="flag-badge flag-optional" style="font-size:10px;padding:1px 6px">Optional</span>
+                  </label>
+                  <input class="field-input" type="number" id="exec-mem" min="1" placeholder="e.g. 64"
+                    style="max-width:180px" />
+                  <span class="field-hint">Memory (GB) that the NOVOPlasty jobs may use at once: Snakemake only runs as
+                    many of them as fit in this value. Without it, keep <code>-t</code> &times; <code>max_memory</code>
+                    within your RAM.</span>
+                </div>
               </div>
               <!-- SLURM-only fields -->
               <div class="conditional-group hidden" id="exec-slurm-fields">
@@ -720,9 +732,9 @@
                       Batch Size
                       <code class="flag-inline">-nbatch</code>
                     </label>
-                    <input class="field-input" type="number" id="exec-nbatch" min="1" value="5"
+                    <input class="field-input" type="number" id="exec-nbatch" min="1" value="3"
                       style="max-width:180px" />
-                    <span class="field-hint">Number of batches (default: 5)</span>
+                    <span class="field-hint">Number of batches (default: 3)</span>
                   </div>
                 </div>
 
@@ -757,6 +769,16 @@
                   <input class="field-input" type="text" id="exec-nhmmer-db" placeholder="/path/to/rfam.hmm" />
                   <span class="field-hint">Path to HMMER database used by nhmmer. Defaults to
                     <code>resources/rfam.hmm</code>. Must be compatible with HMMER v3.4.</span>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="exec-mitos-db">
+                    MITOS2 Reference
+                    <code class="flag-inline">-mitos_db</code>
+                  </label>
+                  <input class="field-input" type="text" id="exec-mitos-db" placeholder="e.g. resources/refseq89f" />
+                  <span class="field-hint">MITOS2 reference directory used to annotate mitochondria, inside the working
+                    directory. Defaults to <code>resources/refseq89m</code> (Metazoa); download another MITOS2 reference
+                    for other groups, e.g. <code>resources/refseq89f</code> for fungi.</span>
                 </div>
               </div>
             </div>
@@ -859,8 +881,9 @@
                 <tr>
                   <td><code>-t &lt;int&gt;</code> / <code>-j &lt;int&gt;</code></td>
                   <td><span class="flag-badge flag-required">Required</span></td>
-                  <td>Number of threads (local mode) or jobs submitted at once (SLURM mode). Use <code>-t</code> for
-                    local runs; when using <code>-slurm</code>, use <code>-j</code> to control SLURM job concurrency
+                  <td>Number of CPU cores (local mode) or jobs queued or running at once (SLURM mode). Use
+                    <code>-t</code> for local runs; with <code>-slurm</code>, use <code>-j</code> instead
+                    (<code>-t</code> is not allowed)
                   </td>
                 </tr>
                 <tr>
@@ -884,7 +907,7 @@
                 <tr>
                   <td><code>-nbatch &lt;int&gt;</code></td>
                   <td><span class="flag-badge flag-optional">Optional</span></td>
-                  <td>Number of batches when using <code>-batch</code> (default: 5)</td>
+                  <td>Number of batches when using <code>-batch</code> (default: 3)</td>
                 </tr>
                 <tr>
                   <td><code>-sifdir &lt;path&gt;</code></td>
@@ -895,14 +918,33 @@
                 <tr>
                   <td><code>-rerun</code></td>
                   <td><span class="flag-badge flag-optional">Optional</span></td>
-                  <td>Delete previous results and temporary files for all samples in the config file to ensure a clean
-                    re-run with updated configurations. No arguments needed.</td>
+                  <td>Delete <code>results/</code>, <code>resources/</code> and <code>workflow/reports/</code> of the
+                    samples in the config file (<code>-c</code>) before starting, for a clean re-run with new parameters.
+                    Other samples in the working directory are kept. With <code>-np</code>, it only lists the folders.
+                    No arguments needed.</td>
                 </tr>
                 <tr>
                   <td><code>-nhmmer_db &lt;path&gt;</code></td>
                   <td><span class="flag-badge flag-optional">Optional</span></td>
                   <td>Path to HMMER database for nhmmer. Defaults to <code>resources/rfam.hmm</code>. Must be HMMER v3.4
                     compatible</td>
+                </tr>
+                <tr>
+                  <td><code>-mitos_db &lt;path&gt;</code></td>
+                  <td><span class="flag-badge flag-optional">Optional</span></td>
+                  <td>MITOS2 reference directory, inside the working directory. Defaults to
+                    <code>resources/refseq89m</code> (Metazoa); e.g. <code>resources/refseq89f</code> for fungi</td>
+                </tr>
+                <tr>
+                  <td><code>-mem &lt;int&gt;</code></td>
+                  <td><span class="flag-badge flag-optional">Local only</span></td>
+                  <td>Memory (GB) that the NOVOPlasty jobs may use at once. Not allowed with <code>-slurm</code>: set
+                    the memory per rule in <code>config/resources.yaml</code></td>
+                </tr>
+                <tr>
+                  <td><code>-h</code> / <code>-v</code></td>
+                  <td><span class="flag-badge flag-optional">Optional</span></td>
+                  <td>Show the usage (<code>--help</code>) or the OrganPipe version (<code>--version</code>) and exit</td>
                 </tr>
                 <tr class="flag-ref-slurm">
                   <td><code>-slurm</code></td>
@@ -914,8 +956,8 @@
                   <td><code>-j &lt;int&gt;</code></td>
                   <td><span class="flag-badge" style="color:#0369a1;background:#e0f2fe;border-color:#bae6fd">SLURM
                       only</span></td>
-                  <td>Number of jobs to submit to the SLURM queue at once. Use alongside <code>-t</code> when running in
-                    SLURM mode</td>
+                  <td>Maximum number of jobs queued or running at once. Required with <code>-slurm</code>, in place of
+                    <code>-t</code></td>
                 </tr>
                 <tr class="flag-ref-slurm">
                   <td><code>-partition &lt;name&gt;</code></td>
@@ -926,9 +968,10 @@
               </tbody>
             </table>
           </div>
-          <p class="flag-ref-note">To customize default thread counts and memory per rule, edit
-            <code>config/local_params.yaml</code>. Do not modify the <code>{WORKDIR}</code>, <code>{THREADS}</code>, or
-            <code>{PARTITION}</code> variables directly.</p>
+          <p class="flag-ref-note">To customize threads and memory per rule, edit <code>config/threads.yaml</code>
+            (threads, local and SLURM) and <code>config/resources.yaml</code> (memory, runtime and partition, SLURM).
+            Always edit the files in <code>config/</code>, not in <code>profiles/</code>, and do not modify the
+            <code>{WORKDIR}</code>, <code>{THREADS}</code>, or <code>{PARTITION}</code> placeholders.</p>
         </div>
 
       </div><!-- end exec-organpipe-view -->

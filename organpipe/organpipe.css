@@ -87,6 +87,29 @@
   font-size: 13.5px;
   color: var(--text-secondary);
 }
+
+.op-version-badge {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 6px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--organpipe-color);
+  background: var(--organpipe-bg);
+  border: 1px solid rgba(0, 80, 179, 0.15);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.op-header-text p.op-version-note {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.op-version-note a { color: var(--organpipe-color); }
 .op-header-text code {
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
