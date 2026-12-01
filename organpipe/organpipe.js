@@ -506,6 +506,12 @@ function yamlQuote(val) {
   return `"${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
+// genome_range must be "min-max" with an ASCII hyphen. Copy-pasted text often carries
+// en/em dashes or a minus sign instead, and sometimes spaces, which break OrganPipe.
+function normalizeRange(val) {
+  return String(val ?? '').replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-').replace(/\s+/g, '');
+}
+
 function generateYAML() {
   const s = state;
   const isShort       = s.sequencing_type === 'Short';
@@ -556,7 +562,7 @@ function generateYAML() {
   // --- NOVOPlasty ---
   y += sectionHeader('################################', '####### NOVOPlasty INFO ########');
   y += qline('run_novoplasty', runNovoplastyValue(s));
-  y += qline('genome_range',   s.genome_range);
+  y += qline('genome_range',   normalizeRange(s.genome_range));
   y += qline('reference',      s.reference);
   y += qline('seed_format',    s.seed_format);
   y += qline('seed_file',      s.seed_file);
@@ -673,7 +679,7 @@ const CSV_COLUMNS = [
   ['minquality',       (s) => s.minquality],
   ['pacbio_adapters',  (s) => s.pacbio_adapters],
   ['run_novoplasty',   runNovoplastyValue],
-  ['genome_range',     (s) => s.genome_range],
+  ['genome_range',     (s) => normalizeRange(s.genome_range)],
   ['reference',        (s) => s.reference],
   ['seed_format',      (s) => s.seed_format],
   ['seed_file',        (s) => s.seed_file],
