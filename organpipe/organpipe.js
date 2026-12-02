@@ -801,7 +801,7 @@ function updateCSVCounter() {
 // ----------------------------------------------------------------
 // CSV IMPORT (file upload + drag & drop)
 // ----------------------------------------------------------------
-function parseCsvLine(line) {
+function parseCsvLine(line, delimiter = ',') {
   const result = [];
   let current = '', inQuotes = false;
   for (let i = 0; i < line.length; i++) {
@@ -817,7 +817,7 @@ function parseCsvLine(line) {
       } else {
         current += ch;         // e.g. --bowtie2-options="..." in an unquoted value
       }
-    } else if (ch === ',' && !inQuotes) {
+    } else if (ch === delimiter && !inQuotes) {
       result.push(current);
       current = '';
     } else {
@@ -828,12 +828,21 @@ function parseCsvLine(line) {
   return result;
 }
 
+// Excel in locales with a decimal comma (e.g. pt-BR) saves CSV with ';' between columns.
+// The column names contain neither ',' nor ';', so the header row shows which one the file uses.
+function detectCsvDelimiter(headerLine) {
+  const semicolonCols = parseCsvLine(headerLine, ';').length;
+  const commaCols     = parseCsvLine(headerLine, ',').length;
+  return semicolonCols > commaCols ? ';' : ',';
+}
+
 function parseCsvImport(text) {
   const lines = text.trim().split(/\r?\n/);
   if (lines.length < 2) return [];
-  const headers = parseCsvLine(lines[0]).map((h) => h.trim());
+  const delimiter = detectCsvDelimiter(lines[0]);
+  const headers = parseCsvLine(lines[0], delimiter).map((h) => h.trim());
   return lines.slice(1).filter(Boolean).map((line) => {
-    const values = parseCsvLine(line);
+    const values = parseCsvLine(line, delimiter);
     const row = {};
     headers.forEach((h, i) => { row[h] = (values[i] ?? '').trim(); });
     return row;
